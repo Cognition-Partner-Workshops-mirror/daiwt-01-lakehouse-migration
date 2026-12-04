@@ -1,0 +1,1421 @@
+{
+  "datasets": [
+    {
+      "name": "bank_monthly",
+      "displayName": "Executive monthly snapshots",
+      "queryLines": [
+        "SELECT month, branch_region, customer_segment,\n",
+        "       MEASURE(total_month_end_balance) AS month_end_balance,\n",
+        "       MEASURE(mean_daily_balance) AS mean_daily_balance,\n",
+        "       MEASURE(net_payment_amount) AS net_amount,\n",
+        "       MEASURE(dormant_account_ratio) AS dormant_account_ratio,\n",
+        "       MEASURE(sum_account_daily_averages) AS account_balance_sum,\n",
+        "       MEASURE(balance_account_count) AS balance_accounts,\n",
+        "       MEASURE(dormant_account_count) AS dormant_accounts,\n",
+        "       MEASURE(dormancy_eligible_account_count) AS dormancy_eligible_accounts\n",
+        "FROM mv_bank_kpis_monthly\n",
+        "GROUP BY ALL ORDER BY month, branch_region, customer_segment"
+      ],
+      "columns": [
+        {
+          "displayName": "Weighted mean daily balance",
+          "expression": "TRY_DIVIDE(SUM(`account_balance_sum`), SUM(`balance_accounts`))"
+        },
+        {
+          "displayName": "Weighted dormant account ratio",
+          "expression": "TRY_DIVIDE(SUM(`dormant_accounts`), SUM(`dormancy_eligible_accounts`))"
+        }
+      ]
+    },
+    {
+      "name": "customer_health",
+      "displayName": "Customer segment snapshot",
+      "queryLines": [
+        "SELECT customer_segment, MEASURE(customer_count) AS customers,\n",
+        "       MEASURE(avg_debit_spend) AS avg_debit_spend,\n",
+        "       MEASURE(avg_payment_frequency) AS avg_payment_frequency,\n",
+        "       MEASURE(dormant_share) AS dormant_share\n",
+        "FROM mv_customer_health\n",
+        "GROUP BY ALL ORDER BY customers DESC"
+      ]
+    },
+    {
+      "name": "channel_activity",
+      "displayName": "Daily channel activity",
+      "queryLines": [
+        "SELECT day, month, channel,\n",
+        "       MEASURE(payment_count) AS payments,\n",
+        "       MEASURE(net_payment_amount) AS net_amount,\n",
+        "       MEASURE(digital_payment_count) AS digital_payments,\n",
+        "       MEASURE(digital_channel_share) AS digital_channel_share\n",
+        "FROM mv_digital_engagement\n",
+        "WHERE data_scope = 'Channel'\n",
+        "GROUP BY ALL ORDER BY day, channel"
+      ],
+      "columns": [
+        {
+          "displayName": "Digital share",
+          "expression": "TRY_DIVIDE(SUM(`digital_payments`), SUM(`payments`))"
+        }
+      ]
+    },
+    {
+      "name": "card_categories",
+      "displayName": "Card spend by merchant category",
+      "queryLines": [
+        "SELECT card_category, MEASURE(card_spend) AS spend\n",
+        "FROM mv_digital_engagement\n",
+        "WHERE data_scope = 'Card category'\n",
+        "GROUP BY ALL ORDER BY spend DESC"
+      ]
+    },
+    {
+      "name": "branch_league",
+      "displayName": "Branch performance snapshot",
+      "queryLines": [
+        "SELECT branch_id, branch_name, branch_region, MEASURE(customer_count) AS customers,\n",
+        "       MEASURE(net_payments) AS net_payments, MEASURE(rank) AS league_rank,\n",
+        "       MEASURE(indicative_profitability) AS estimated_income\n",
+        "FROM mv_branch_league\n",
+        "GROUP BY ALL ORDER BY league_rank, branch_id"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "global_filters",
+      "displayName": "Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "month_filter",
+            "queries": [
+              {
+                "name": "bank_monthly",
+                "query": {
+                  "datasetName": "bank_monthly",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "channel_activity",
+                "query": {
+                  "datasetName": "channel_activity",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "month",
+                    "queryName": "bank_monthly",
+                    "displayName": "Ledger month"
+                  },
+                  {
+                    "fieldName": "month",
+                    "queryName": "channel_activity",
+                    "displayName": "Ledger month"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Ledger month",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "region_filter",
+            "queries": [
+              {
+                "name": "bank_monthly",
+                "query": {
+                  "datasetName": "bank_monthly",
+                  "fields": [
+                    {
+                      "name": "branch_region",
+                      "expression": "`branch_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "branch_league",
+                "query": {
+                  "datasetName": "branch_league",
+                  "fields": [
+                    {
+                      "name": "branch_region",
+                      "expression": "`branch_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "branch_region",
+                    "queryName": "bank_monthly",
+                    "displayName": "Branch region"
+                  },
+                  {
+                    "fieldName": "branch_region",
+                    "queryName": "branch_league",
+                    "displayName": "Branch region"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Branch region",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_filter",
+            "queries": [
+              {
+                "name": "bank_monthly",
+                "query": {
+                  "datasetName": "bank_monthly",
+                  "fields": [
+                    {
+                      "name": "customer_segment",
+                      "expression": "`customer_segment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "customer_health",
+                "query": {
+                  "datasetName": "customer_health",
+                  "fields": [
+                    {
+                      "name": "customer_segment",
+                      "expression": "`customer_segment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "customer_segment",
+                    "queryName": "bank_monthly",
+                    "displayName": "Customer segment"
+                  },
+                  {
+                    "fieldName": "customer_segment",
+                    "queryName": "customer_health",
+                    "displayName": "Customer segment"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Customer segment",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "executive",
+      "displayName": "Executive KPIs",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "executive_intro",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Nordvik Bank Performance\n",
+                "\n",
+                "Monthly portfolio activity · January 2024–June 2025 · NOK. Past months are grouped by June 2025 customer segment."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "closing_balance",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bank_monthly",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "sum(month_end_balance)",
+                      "expression": "SUM(`month_end_balance`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(month_end_balance)",
+                  "displayName": "Month-end balance",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "NOK",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Total month-end balance",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "daily_balance",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bank_monthly",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "measure(Weighted mean daily balance)",
+                      "expression": "MEASURE(`Weighted mean daily balance`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(Weighted mean daily balance)",
+                  "displayName": "Mean balance",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "NOK",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Mean daily balance per account",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "net_payments",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bank_monthly",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "sum(net_amount)",
+                      "expression": "SUM(`net_amount`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(net_amount)",
+                  "displayName": "Net payments",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "NOK",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Net payments",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "account_dormancy",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bank_monthly",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "measure(Weighted dormant account ratio)",
+                      "expression": "MEASURE(`Weighted dormant account ratio`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(Weighted dormant account ratio)",
+                  "displayName": "Dormant accounts",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Dormant account ratio",
+                "showTitle": true,
+                "description": "Shown from July 2024, once six months of ledger history are available.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "customer",
+      "displayName": "Customer Health",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "customer_intro",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Customer health\n",
+                "\n",
+                "Twelve-month activity through June 2025. Dormant customers have no payments in the last 90 days."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "customers_by_segment",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "customer_health",
+                  "fields": [
+                    {
+                      "name": "customer_segment",
+                      "expression": "`customer_segment`"
+                    },
+                    {
+                      "name": "customers",
+                      "expression": "`customers`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "customer_segment",
+                  "displayName": "Customer segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "customers",
+                  "displayName": "Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Customers by segment",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "spend_by_segment",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "customer_health",
+                  "fields": [
+                    {
+                      "name": "customer_segment",
+                      "expression": "`customer_segment`"
+                    },
+                    {
+                      "name": "avg_debit_spend",
+                      "expression": "`avg_debit_spend`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "customer_segment",
+                  "displayName": "Customer segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg_debit_spend",
+                  "displayName": "Average debit spend",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "NOK",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Average debit spend per customer",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "customer_details",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "customer_health",
+                  "fields": [
+                    {
+                      "name": "customer_segment",
+                      "expression": "`customer_segment`"
+                    },
+                    {
+                      "name": "customers",
+                      "expression": "`customers`"
+                    },
+                    {
+                      "name": "avg_debit_spend",
+                      "expression": "`avg_debit_spend`"
+                    },
+                    {
+                      "name": "avg_payment_frequency",
+                      "expression": "`avg_payment_frequency`"
+                    },
+                    {
+                      "name": "dormant_share",
+                      "expression": "`dormant_share`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`customers`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "customer_segment",
+                    "displayName": "Customer segment"
+                  },
+                  {
+                    "fieldName": "customers",
+                    "displayName": "Customers"
+                  },
+                  {
+                    "fieldName": "avg_debit_spend",
+                    "displayName": "Avg. debit spend",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "NOK",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg_payment_frequency",
+                    "displayName": "Avg. payments",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "dormant_share",
+                    "displayName": "Dormant share",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Customer segment details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "digital",
+      "displayName": "Digital & Card Engagement",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "digital_intro",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Channel and card engagement\n",
+                "\n",
+                "Online and mobile count as digital banking. Card category spend covers the entire ledger window and is not filtered by date or channel."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "channel_filter",
+            "queries": [
+              {
+                "name": "channel_activity",
+                "query": {
+                  "datasetName": "channel_activity",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "channel",
+                    "queryName": "channel_activity",
+                    "displayName": "Payment channel"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Payment channel",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "channel_count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "channel_activity",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "sum(payments)",
+                      "expression": "SUM(`payments`)"
+                    },
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(payments)",
+                  "displayName": "Payments",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "channel",
+                  "displayName": "Channel",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Monthly payment counts by channel",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "channel_amount",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "channel_activity",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "sum(net_amount)",
+                      "expression": "SUM(`net_amount`)"
+                    },
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(net_amount)",
+                  "displayName": "Net payments",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "NOK",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "channel",
+                  "displayName": "Channel",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Monthly net payments by channel",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "digital_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "channel_activity",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "measure(Digital share)",
+                      "expression": "MEASURE(`Digital share`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(Digital share)",
+                  "displayName": "Digital share",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Digital share of selected payments",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "card_spend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "card_categories",
+                  "fields": [
+                    {
+                      "name": "card_category",
+                      "expression": "`card_category`"
+                    },
+                    {
+                      "name": "spend",
+                      "expression": "`spend`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "card_category",
+                  "displayName": "Merchant category",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "spend",
+                  "displayName": "Card spend",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "NOK",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Card debit spend by merchant category",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "branch",
+      "displayName": "Branch League",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "branch_intro",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Branch league\n",
+                "\n",
+                "Rank is bank-wide by signed net payments. Estimated annual product income is allocated by branch balance exposure and is not realized profit."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "branch_payments",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "branch_league",
+                  "fields": [
+                    {
+                      "name": "branch_name",
+                      "expression": "`branch_name`"
+                    },
+                    {
+                      "name": "net_payments",
+                      "expression": "`net_payments`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "branch_name",
+                  "displayName": "Branch",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "net_payments",
+                  "displayName": "Net payments",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "NOK",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Net payments by branch",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "branch_income",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "branch_league",
+                  "fields": [
+                    {
+                      "name": "branch_name",
+                      "expression": "`branch_name`"
+                    },
+                    {
+                      "name": "estimated_income",
+                      "expression": "`estimated_income`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "branch_name",
+                  "displayName": "Branch",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "estimated_income",
+                  "displayName": "Estimated annual income",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "NOK",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Indicative annual product income",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "branch_ranking",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "branch_league",
+                  "fields": [
+                    {
+                      "name": "league_rank",
+                      "expression": "`league_rank`"
+                    },
+                    {
+                      "name": "branch_name",
+                      "expression": "`branch_name`"
+                    },
+                    {
+                      "name": "branch_region",
+                      "expression": "`branch_region`"
+                    },
+                    {
+                      "name": "customers",
+                      "expression": "`customers`"
+                    },
+                    {
+                      "name": "net_payments",
+                      "expression": "`net_payments`"
+                    },
+                    {
+                      "name": "estimated_income",
+                      "expression": "`estimated_income`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`league_rank`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "league_rank",
+                    "displayName": "Rank"
+                  },
+                  {
+                    "fieldName": "branch_name",
+                    "displayName": "Branch"
+                  },
+                  {
+                    "fieldName": "branch_region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "customers",
+                    "displayName": "Customers"
+                  },
+                  {
+                    "fieldName": "net_payments",
+                    "displayName": "Net payments",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "NOK",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "estimated_income",
+                    "displayName": "Estimated annual income",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "NOK",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Branch ranking",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F1F6F8",
+        "dark": "#151E27"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#1C2A35"
+      },
+      "fontColor": {
+        "light": "#183448",
+        "dark": "#E4F0F7"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#88CDFF"
+      },
+      "visualizationColors": [
+        "#0072B2",
+        "#E69F00",
+        "#009E73",
+        "#CC79A7",
+        "#D55E00",
+        "#56B4E9"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "widgetCornerRadius": 8
+    }
+  }
+}

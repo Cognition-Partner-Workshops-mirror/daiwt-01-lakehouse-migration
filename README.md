@@ -13,6 +13,11 @@ bronze/silver/gold/verification schemas, never the landing golden volume.
 Framework fixes propagate by running `migration-ci sync .` from a new framework
 version and opening a PR for the changed vendored files.
 
+## Nordvik Bank Performance
+
+The [Nordvik data products guide](docs/data_products.md) describes the four
+Unity Catalog metric views, the AI/BI dashboard, and how to redeploy them.
+
 ## Clean demo baseline
 
 Framework version: **1.0.4**. There are no migrated units yet. The legacy source is

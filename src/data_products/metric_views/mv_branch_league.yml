@@ -1,0 +1,55 @@
+version: 1.1
+comment: Branch performance, bank-wide rank and indicative allocation of product income.
+source: |
+  WITH regions AS (
+    SELECT CAST(branch_id AS INT) AS branch_id, TRIM(branch_name) AS branch_name,
+           TRIM(region_cd) AS region
+    FROM __SOURCE_CATALOG__.bronze.dim_branch
+    WHERE UPPER(TRIM(record_status_cd)) = 'A'
+    QUALIFY ROW_NUMBER() OVER (
+      PARTITION BY CAST(branch_id AS INT) ORDER BY _loaded_at DESC, _drop DESC
+    ) = 1
+  ),
+  product_exposure AS (
+    SELECT c.branch_id, a.product_id,
+           SUM(GREATEST(b.average_balance, 0) * DAY(LAST_DAY(b.month_start))) AS exposure
+    FROM __SOURCE_CATALOG__.gold.mart_monthly_balance AS b
+    JOIN __SOURCE_CATALOG__.silver.dim_account AS a ON b.account_id = a.account_id
+    JOIN __SOURCE_CATALOG__.silver.dim_customer AS c ON a.customer_id = c.customer_id
+    GROUP BY c.branch_id, a.product_id
+  ),
+  weights AS (
+    SELECT branch_id, product_id,
+           TRY_DIVIDE(CAST(exposure AS DOUBLE), SUM(exposure) OVER (PARTITION BY product_id)) AS branch_weight
+    FROM product_exposure
+  ),
+  indicative_income AS (
+    SELECT w.branch_id, SUM(w.branch_weight * p.annual_income) AS annual_income
+    FROM weights AS w
+    JOIN __SOURCE_CATALOG__.gold.mart_product_profitability AS p USING (product_id)
+    GROUP BY w.branch_id
+  )
+  SELECT b.branch_id, COALESCE(r.branch_name, CONCAT('Branch ', b.branch_id)) AS branch_name,
+         COALESCE(r.region, 'Unknown') AS branch_region,
+         b.customer_count, b.net_amount, b.league_rank, i.annual_income
+  FROM __SOURCE_CATALOG__.gold.mart_branch_performance AS b
+  LEFT JOIN regions AS r USING (branch_id)
+  LEFT JOIN indicative_income AS i USING (branch_id)
+dimensions:
+  - name: branch_id
+    expr: branch_id
+  - name: branch_name
+    expr: branch_name
+  - name: branch_region
+    expr: branch_region
+measures:
+  - name: customer_count
+    expr: SUM(customer_count)
+  - name: net_payments
+    expr: SUM(net_amount)
+  - name: rank
+    expr: CASE WHEN COUNT(DISTINCT branch_id) = 1 THEN MIN(league_rank) END
+    comment: Published bank-wide net payment rank, meaningful only for one branch.
+  - name: indicative_profitability
+    expr: SUM(annual_income)
+    comment: Estimated annual product income (NOK), allocated within each product by positive balance exposure. Not realized profit.

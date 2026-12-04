@@ -1,0 +1,33 @@
+bundle:
+  name: nordvik-data-products
+
+variables:
+  catalog:
+    default: daiwt_01_mig_dev
+  schema:
+    default: gold
+  warehouse_id:
+    default: 6dc4b80538621b7b
+
+resources:
+  dashboards:
+    nordvik_bank_performance:
+      display_name: Nordvik Bank Performance
+      file_path: ./nordvik_bank_performance.lvdash.json
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.schema}
+      warehouse_id: ${var.warehouse_id}
+      permissions:
+        - group_name: users
+          level: CAN_READ
+
+targets:
+  dev:
+    default: true
+  validation:
+    variables:
+      catalog: devin_dev
+      schema: nordvik_metric_validation
+  prod:
+    variables:
+      catalog: daiwt_01_mig_prod

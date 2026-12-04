@@ -1,0 +1,69 @@
+version: 1.1
+comment: Monthly portfolio balances, signed payments and six-month account dormancy.
+source: |
+  WITH payments AS (
+    SELECT account_id, TRUNC(txn_date, 'MONTH') AS month_start,
+           SUM(amount) AS net_payments, MAX(txn_date) AS last_payment
+    FROM __SOURCE_CATALOG__.silver.fct_transaction
+    WHERE txn_date BETWEEN DATE '2024-01-01' AND DATE '2025-06-30'
+      AND RTRIM(record_status_cd) = 'A'
+    GROUP BY account_id, TRUNC(txn_date, 'MONTH')
+  ),
+  regions AS (
+    SELECT CAST(branch_id AS INT) AS branch_id, TRIM(region_cd) AS region
+    FROM __SOURCE_CATALOG__.bronze.dim_branch
+    WHERE UPPER(TRIM(record_status_cd)) = 'A'
+    QUALIFY ROW_NUMBER() OVER (
+      PARTITION BY CAST(branch_id AS INT) ORDER BY _loaded_at DESC, _drop DESC
+    ) = 1
+  ),
+  balances AS (
+    SELECT b.*, COALESCE(p.net_payments, 0) AS net_payments,
+           MAX(p.last_payment) OVER (
+             PARTITION BY b.account_id ORDER BY b.month_start
+             ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+           ) AS last_payment
+    FROM __SOURCE_CATALOG__.gold.mart_monthly_balance AS b
+    LEFT JOIN payments AS p USING (account_id, month_start)
+  )
+  SELECT b.month_start, b.closing_balance, b.average_balance, b.net_payments,
+         COALESCE(r.region, 'Unknown') AS branch_region,
+         COALESCE(s.segment, 'Unclassified') AS customer_segment,
+         CASE WHEN ADD_MONTHS(LAST_DAY(b.month_start), -6) >= DATE '2023-12-31'
+              THEN b.last_payment IS NULL
+                   OR b.last_payment <= ADD_MONTHS(LAST_DAY(b.month_start), -6)
+         END AS is_dormant
+  FROM balances AS b
+  JOIN __SOURCE_CATALOG__.silver.dim_account AS a ON b.account_id = a.account_id
+  LEFT JOIN __SOURCE_CATALOG__.silver.dim_customer AS c ON a.customer_id = c.customer_id
+  LEFT JOIN regions AS r ON c.branch_id = r.branch_id
+  LEFT JOIN __SOURCE_CATALOG__.gold.mart_customer_segment AS s ON a.customer_id = s.customer_id
+dimensions:
+  - name: month
+    expr: month_start
+  - name: branch_region
+    expr: branch_region
+  - name: customer_segment
+    expr: customer_segment
+    comment: June 2025 snapshot segment, used to slice the full balance history.
+measures:
+  - name: total_month_end_balance
+    expr: SUM(closing_balance)
+    comment: NOK across accounts at one month-end. Do not sum across months.
+  - name: mean_daily_balance
+    expr: AVG(average_balance)
+    comment: Mean account-level daily balance (NOK) for the selected month.
+  - name: net_payment_amount
+    expr: SUM(net_payments)
+    comment: Signed sum of active ledger payments on portfolio accounts (NOK).
+  - name: dormant_account_ratio
+    expr: TRY_DIVIDE(COUNT_IF(is_dormant), COUNT(is_dormant))
+    comment: Share with no payment in the six months ending at month-end. Missing when history is too short.
+  - name: sum_account_daily_averages
+    expr: SUM(average_balance)
+  - name: balance_account_count
+    expr: COUNT(average_balance)
+  - name: dormant_account_count
+    expr: COUNT_IF(is_dormant)
+  - name: dormancy_eligible_account_count
+    expr: COUNT(is_dormant)

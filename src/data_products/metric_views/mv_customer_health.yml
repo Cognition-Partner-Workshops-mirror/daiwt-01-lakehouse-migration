@@ -1,0 +1,18 @@
+version: 1.1
+comment: Customer health by snapshot segment, based on the twelve months through June 2025.
+source: __SOURCE_CATALOG__.gold.mart_customer_segment
+dimensions:
+  - name: customer_segment
+    expr: segment
+measures:
+  - name: customer_count
+    expr: COUNT(DISTINCT customer_id)
+  - name: avg_debit_spend
+    expr: AVG(spend)
+    comment: Average twelve-month debit spend per customer in NOK, including customers with no spend.
+  - name: avg_payment_frequency
+    expr: AVG(txn_count)
+    comment: Average number of payments per customer over the twelve-month snapshot window.
+  - name: dormant_share
+    expr: TRY_DIVIDE(COUNT_IF(segment = 'DORMANT'), COUNT(*))
+    comment: Uses the segment mart's 90-day customer inactivity rule, not the six-month account rule.

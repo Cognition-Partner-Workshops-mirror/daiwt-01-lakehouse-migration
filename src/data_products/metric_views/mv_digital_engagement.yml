@@ -1,0 +1,37 @@
+version: 1.1
+comment: Daily channel activity and latest whole-window card spend by merchant category.
+source: |
+  SELECT 'Channel' AS data_scope, txn_date AS activity_date, channel,
+         CAST(NULL AS STRING) AS card_category, txn_count AS channel_count, net_amount,
+         CAST(NULL AS DECIMAL(18,2)) AS card_spend
+  FROM __SOURCE_CATALOG__.gold.mart_channel_daily
+  WHERE txn_date IS NOT NULL
+  UNION ALL
+  SELECT 'Card category', NULL, NULL, TRIM(category), NULL, NULL, spend
+  FROM __SOURCE_CATALOG__.gold.mart_card_spend_category
+  WHERE RTRIM(record_status_cd) = 'A'
+  QUALIFY batch_id = MAX(batch_id) OVER ()
+dimensions:
+  - name: data_scope
+    expr: data_scope
+  - name: day
+    expr: activity_date
+  - name: month
+    expr: TRUNC(activity_date, 'MONTH')
+  - name: channel
+    expr: channel
+  - name: card_category
+    expr: card_category
+measures:
+  - name: payment_count
+    expr: SUM(channel_count)
+  - name: net_payment_amount
+    expr: SUM(net_amount)
+  - name: digital_channel_share
+    expr: TRY_DIVIDE(SUM(CASE WHEN channel IN ('ONLINE', 'MOBILE') THEN channel_count ELSE 0 END), SUM(channel_count))
+    comment: ONLINE and MOBILE payments as a share of all selected channel payments; CARD is not classified as digital banking.
+  - name: digital_payment_count
+    expr: SUM(CASE WHEN channel IN ('ONLINE', 'MOBILE') THEN channel_count ELSE 0 END)
+  - name: card_spend
+    expr: SUM(card_spend)
+    comment: Positive debit spend in NOK. The category mart has no daily or monthly breakdown.
